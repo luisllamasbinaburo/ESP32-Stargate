@@ -73,9 +73,16 @@ public:
 private:
     struct Ripple { float u, v, age; };
     struct Drop { float x, y, vx, vy, age, life; };            // spray, in outer radii
-    struct Puff { float x, y, vx, vy, r, age, life; };         // a lump of the burst's water
+    struct BurstParticle {
+        float x, y, vx, vy;       // independent motion in a changing curl field
+        uint16_t next;           // next projected particle on the same scanline
+        int16_t sx, sy;
+        int8_t dx, dy;           // short screen-space velocity trail
+        uint8_t light, depth;
+        uint8_t subX, subY;       // fractional pixel position, for smooth tiny motes
+    };
     static constexpr int MaxDrops = 160;
-    static constexpr int MaxPuffs = 150;
+    static constexpr uint16_t NoParticle = 0xFFFF;
 
     // Static scene (room, ramp, stone, back plate) in RGB565. The lowest blue
     // bit marks the ramp, which stands in front of the horizon.
@@ -85,12 +92,11 @@ private:
     uint16_t* qAngle_ = nullptr;
     uint16_t* qRadius_ = nullptr;
     int qW_ = 0, qH_ = 0;
-    // The burst at half resolution: water thickness and its lighting.
-    uint8_t* foam_ = nullptr;
-    uint8_t* foamLit_ = nullptr;
-    int fW_ = 0, fH_ = 0;
-    bool foamActive_ = false;
-    bool foamFront_ = true;       // the burst covers the ramp while it flies out
+    // Scanline buckets keep particles sharp at native resolution without a
+    // full-screen particle framebuffer or scanning every particle per strip.
+    BurstParticle* particles_ = nullptr;
+    uint16_t particleRows_[480]{};
+    float burstAge_ = -1;
 
     uint16_t width_ = 0, height_ = 0;
     float cx_ = 0, cy_ = 0, outer_ = 0;
@@ -100,7 +106,6 @@ private:
     float sine_[1024]{};
     uint8_t glowLut_[64]{};
     uint8_t glintLut_[64]{};
-    uint8_t puffLut_[64]{};
     uint16_t glyphs_[39]{};
     uint32_t rng_ = 1;
 
@@ -119,8 +124,6 @@ private:
     uint8_t rippleCount_ = 0;
     Drop drops_[MaxDrops]{};
     uint8_t dropCount_ = 0;
-    Puff puffs_[MaxPuffs]{};
-    uint8_t puffCount_ = 0;
     uint8_t events_ = 0;
 
     float rnd();
@@ -132,8 +135,8 @@ private:
     void addRipple(float u, float v);
     void spawnDrops(int count, float x, float y, float radius, float speed);
     void spawnBurst();
-    void updateFoam(float dt);
-    uint16_t foamPixel(int x, int y, uint16_t under) const;
+    void updateBurst(float dt);
+    void particleRow(int y, uint16_t* light) const;
 };
 
 }  // namespace gate

@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
         const Touch touches[] = {{7700, 150, 100}, {8400, 92, 150}, {10300, 125, 115}};
 
         std::vector<uint16_t> classicOpen, atlantisOpen;
-        int frame = 0;
+        int frame = 0, openingFrame = 0, burstStart = -1;
         bool savedDial = false, savedBurst = false, savedBurst2 = false, savedClosing = false;
         for (int t = 0; t < endAt; t += FrameMs) {
             if (t >= 250 && t < 1250 && t % 100 == 0) gate.turnRing(t < 750 ? 1.0f / 39 : -1.0f / 39);
@@ -100,19 +100,24 @@ int main(int argc, char** argv) {
             if (t == closeAt) gate.shutdown();
 
             gate.update(FrameMs);
+            if (gate.takeEvents() & gate::EvKawoosh) burstStart = t;
             gate.composeRows(0, ScreenH, screen.data());
 
             char name[32];
             std::snprintf(name, sizeof(name), "frame-%03d.ppm", frame++);
             round(screen, Zoom, true).save(out / name);
+            if (burstStart >= 0 && t - burstStart <= int(config::BurstMs) + 450) {
+                std::snprintf(name, sizeof(name), "opening-%03d.ppm", openingFrame++);
+                round(screen, 2, false).save(out / name);
+            }
 
             if (!savedDial && gate.state() == gate::GateState::Dialing && gate.lockedChevrons() == 1 && gate.phase() > 0.25f) {
                 round(screen, 2, false).save(out / "dialing.ppm"); savedDial = true;
             }
-            if (!savedBurst && gate.state() == gate::GateState::Kawoosh && gate.phase() > 0.62f) {
+            if (!savedBurst && burstStart >= 0 && t - burstStart >= 400) {
                 round(screen, 2, false).save(out / "kawoosh.ppm"); savedBurst = true;
             }
-            if (!savedBurst2 && gate.state() == gate::GateState::Kawoosh && gate.phase() > 0.98f) {
+            if (!savedBurst2 && burstStart >= 0 && t - burstStart >= 1200) {
                 round(screen, 2, false).save(out / "kawoosh2.ppm"); savedBurst2 = true;
             }
             if (t == 7600) { round(screen, 2, false).save(out / "open.ppm"); round(screen, 2, true).save(out / "device.ppm"); classicOpen = screen; }

@@ -16,7 +16,7 @@ constexpr float TrackIn = 0.745f, TrackOut = 0.885f;
 constexpr float ChevIn = 0.80f, ChevOut = 1.07f, LensIn = 0.875f, LensOut = 1.02f;
 // Timing, seconds.
 constexpr float CascadeStep = 0.05f;     // the undialed chevrons light up one after another
-constexpr float BurstSeconds = 1.05f;    // the water bursts out and is pulled back
+constexpr float BurstSeconds = config::BurstMs * 0.001f;    // the water bursts out and is pulled back
 constexpr float CloseSeconds = 1.1f;
 
 // Chevron positions, clockwise from the top (0). Dialed ones lock in this
@@ -87,11 +87,11 @@ const Look Looks[2] = {
 }  // namespace
 
 Stargate::~Stargate() {
-    delete[] scene_; delete[] qAngle_; delete[] qRadius_; delete[] foam_; delete[] foamLit_;
+    delete[] scene_; delete[] qAngle_; delete[] qRadius_; delete[] particles_;
 }
 
 size_t Stargate::memoryBytes() const {
-    return size_t(width_) * height_ * 2 + size_t(qW_) * qH_ * 4 + size_t(fW_) * fH_ * 2 + sizeof(*this);
+    return size_t(width_) * height_ * 2 + size_t(qW_) * qH_ * 4 + size_t(config::BurstParticles) * sizeof(BurstParticle) + sizeof(*this);
 }
 
 const char* Stargate::styleName(Style style) {
@@ -101,22 +101,20 @@ const char* Stargate::styleName(Style style) {
 bool Stargate::begin(uint16_t width, uint16_t height, uint32_t seed) {
     if (width < 64 || height < 48 || width > 480 || height > 480) return false;
     const int qW = width / 2 + 1, qH = height / 2 + 1;
-    const int fW = (width + 1) / 2, fH = (height + 1) / 2;
     uint16_t* scene = new (std::nothrow) uint16_t[size_t(width) * height];
     uint16_t* qAngle = new (std::nothrow) uint16_t[size_t(qW) * qH];
     uint16_t* qRadius = new (std::nothrow) uint16_t[size_t(qW) * qH];
-    uint8_t* foam = new (std::nothrow) uint8_t[size_t(fW) * fH];
-    uint8_t* foamLit = new (std::nothrow) uint8_t[size_t(fW) * fH];
-    if (!scene || !qAngle || !qRadius || !foam || !foamLit) {
-        delete[] scene; delete[] qAngle; delete[] qRadius; delete[] foam; delete[] foamLit;
+    static_assert(config::BurstParticles > 0 && config::BurstParticles < NoParticle, "Invalid burst particle count");
+    BurstParticle* particles = new (std::nothrow) BurstParticle[config::BurstParticles];
+    if (!scene || !qAngle || !qRadius || !particles) {
+        delete[] scene; delete[] qAngle; delete[] qRadius; delete[] particles;
         return false;
     }
-    delete[] scene_; delete[] qAngle_; delete[] qRadius_; delete[] foam_; delete[] foamLit_;
-    scene_ = scene; qAngle_ = qAngle; qRadius_ = qRadius; foam_ = foam; foamLit_ = foamLit;
-    width_ = width; height_ = height; qW_ = qW; qH_ = qH; fW_ = fW; fH_ = fH;
-    memset(foam_, 0, size_t(fW) * fH);
-    memset(foamLit_, 0, size_t(fW) * fH);
-    foamActive_ = false;
+    delete[] scene_; delete[] qAngle_; delete[] qRadius_; delete[] particles_;
+    scene_ = scene; qAngle_ = qAngle; qRadius_ = qRadius; particles_ = particles;
+    width_ = width; height_ = height; qW_ = qW; qH_ = qH;
+    burstAge_ = -1;
+    memset(particleRows_, 0xFF, sizeof(particleRows_));
     cx_ = (width - 1) * 0.5f;
     cy_ = (height - 1) * 0.5f;
     outer_ = (width < height ? width : height) * 0.5f * config::GateRadius;
@@ -137,7 +135,6 @@ bool Stargate::begin(uint16_t width, uint16_t height, uint32_t seed) {
         const float q = i / 63.0f;
         glowLut_[i] = uint8_t(255 * expf(-(q * 0.09f) / 0.011f));
         glintLut_[i] = uint8_t(255 * expf(-q * 3.5f) * (1 - q));
-        puffLut_[i] = uint8_t(255 * sqrtf(1 - q));   // height of a ball
     }
 
     rng_ = seed ? seed : 1;
@@ -160,7 +157,7 @@ bool Stargate::begin(uint16_t width, uint16_t height, uint32_t seed) {
     trackRot_ = trackFrom_ = trackTo_ = trackSpeed_ = manualTurn_ = 0;
     engage_ = spill_ = horizon_ = flash_ = surge_ = 0;
     highlightCell_ = -1;
-    rippleCount_ = dropCount_ = puffCount_ = 0;
+    rippleCount_ = dropCount_ = 0;
     events_ = 0;
     setStyle(style_);
     return true;
@@ -380,6 +377,8 @@ void Stargate::shutdown() {
         state_ = GateState::Closing;
         phaseTime_ = 0;
         flash_ = 0;
+        burstAge_ = -1;
+        memset(particleRows_, 0xFF, sizeof(particleRows_));
         events_ |= EvShutdown;
     } else if (state_ == GateState::Dialing || state_ == GateState::Kawoosh) {
         // Aborting the dial: chevrons release, nothing to close.
@@ -448,103 +447,94 @@ void Stargate::spawnDrops(int count, float x, float y, float radius, float speed
     }
 }
 
-// The burst: lumps of water thrown out of the whole horizon towards the
-// viewer, faster and bigger the further out they start, plus fine spray.
+// Native-resolution motes: an outward impulse followed by a
+// changing, divergence-free velocity field. The different spatial frequencies
+// create small eddies; there is no shared orbit or rotation around the gate.
 void Stargate::spawnBurst() {
-    puffCount_ = 0;
-    for (int i = 0; i < MaxPuffs; ++i) {
-        Puff& p = puffs_[puffCount_++];
-        const float a = rnd(), d = HorizonR * 0.95f * sqrtf(rnd());
-        const float cs = wave(a + 0.25f), sn = wave(a), q = d / HorizonR;
-        const float out = 0.30f + 2.1f * q * (0.6f + 0.7f * rnd());
-        p.x = d * cs; p.y = d * sn;
-        p.vx = cs * out; p.vy = sn * out;
-        p.r = (i % 5 < 3 ? 0.03f + 0.04f * rnd() : 0.07f + 0.07f * rnd()) + 0.05f * (1 - q);   // the middle is closest: bigger
-        p.age = -0.07f * rnd();                          // not all at once
-        p.life = 0.70f + 0.30f * rnd();
+    burstAge_ = 0;
+    for (int i = 0; i < config::BurstParticles; ++i) {
+        BurstParticle& p = particles_[i];
+        const float a = rnd(), r = HorizonR * 0.97f * rnd();
+        const float cs = wave(a + 0.25f), sn = wave(a);
+        p.depth = uint8_t(rnd() * 255);
+        const float kick = 0.25f + 0.85f * rnd();
+        p.x = r * cs; p.y = r * sn;
+        p.vx = cs * kick + (rnd() - 0.5f) * 0.8f;
+        p.vy = sn * kick + (rnd() - 0.5f) * 0.8f;
+        p.next = NoParticle;
     }
-    spawnDrops(70, 0, 0, HorizonR * 0.9f, 1.9f);
+    updateBurst(0);
 }
 
-// Moves the lumps and draws them at half resolution: each one is a ball of
-// water, so the burst is a height map (the highest ball wins) plus coverage.
-// The slope of the height map gives the surface direction, lit from the top
-// left: round lumps with dark creases between them, like a bursting cloud.
-void Stargate::updateFoam(float dt) {
-    for (int i = 0; i < puffCount_;) {
-        Puff& p = puffs_[i];
-        p.age += dt;
-        if (p.age >= p.life) { p = puffs_[--puffCount_]; continue; }
-        if (p.age > 0) {
-            if (p.age < 0.26f) {                       // flying out and towards you
-                const float drag = 1 / (1 + 3.5f * dt);
-                p.vx *= drag; p.vy *= drag;
-                p.r += 0.30f * dt;
-            } else {                                   // pulled back into the gate
-                p.vx -= p.x * 22 * dt; p.vy -= p.y * 22 * dt;
-                const float drag = 1 / (1 + 2.5f * dt);
-                p.vx *= drag; p.vy *= drag;
-                p.r *= 1 / (1 + 1.4f * dt);
-            }
-            p.x += p.vx * dt; p.y += p.vy * dt;
-        }
-        ++i;
+void Stargate::updateBurst(float dt) {
+    if (burstAge_ < 0) return;
+    burstAge_ += dt;
+    memset(particleRows_, 0xFF, sizeof(particleRows_));
+    if (burstAge_ >= BurstSeconds) { burstAge_ = -1; return; }
+    const float t = burstAge_;
+    const float pull = 15 * smooth((t - 0.60f) / 0.70f);
+    const float fade = smooth((BurstSeconds - t) / 0.35f);
+    for (int i = 0; i < config::BurstParticles; ++i) {
+        BurstParticle& p = particles_[i];
+        const float depth = p.depth * (1.0f / 255);
+        // Curl of three travelling sine potentials, evaluated at the particle.
+        // Nearby motes share eddies; depth offsets give several moving layers.
+        const float z = depth * 0.08f;
+        const float a = wave(p.x * 1.7f + p.y * 2.3f - t * 0.65f + z);
+        const float b = wave(-p.x * 4.3f + p.y * 3.1f + t * 0.83f - z);
+        const float c = wave(p.x * 7.7f + p.y * 0.9f - t * 1.1f + z);
+        const float flowX = 0.65f * a + 0.28f * b + 0.04f * c;
+        const float flowY = -0.48f * a + 0.39f * b - 0.32f * c;
+        // Semi-implicit drag stays stable at slow device frame rates.
+        const float drag = 1 / (1 + dt * 3.2f);
+        p.vx = (p.vx + (flowX * 5 - p.x * pull) * dt) * drag;
+        p.vy = (p.vy + (flowY * 5 - p.y * pull) * dt) * drag;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        const float perspective = 1 + depth * 0.30f * smooth(t / 0.15f);
+        const float sx = cx_ + p.x * outer_ * perspective, sy = cy_ + p.y * outer_ * perspective;
+        p.sx = int16_t(floorf(sx)); p.sy = int16_t(floorf(sy));
+        p.subX = uint8_t((sx - p.sx) * 255); p.subY = uint8_t((sy - p.sy) * 255);
+        const float tx = p.vx * outer_ * perspective * 0.050f;
+        const float ty = p.vy * outer_ * perspective * 0.050f;
+        const float trailScale = 4.0f / (fabsf(tx) + fabsf(ty) + 4.0f);
+        p.dx = int8_t(tx * trailScale);
+        p.dy = int8_t(ty * trailScale);
+        const uint32_t h = hash(uint32_t(i), rng_);
+        const float glint = 0.78f + 0.22f * wave(t * (1.5f + depth) + (h & 255) * (1.0f / 255));
+        p.light = uint8_t((70 + 115 * depth + ((h >> 8) & 63)) * fade * glint);
+        if (p.sy < 0 || p.sy >= height_ || p.sx < -3 || p.sx >= width_ + 3) continue;
+        p.next = particleRows_[p.sy];
+        particleRows_[p.sy] = uint16_t(i);
     }
-    if (!puffCount_ && !foamActive_) return;
-    const size_t n = size_t(fW_) * fH_;
-    memset(foam_, 0, n);
-    memset(foamLit_, 0, n);
-    foamActive_ = puffCount_ > 0;
-    if (!foamActive_) return;
+}
 
-    // foam_ = coverage, foamLit_ = height (for now).
-    const float hs = outer_ * 0.5f;
-    for (int i = 0; i < puffCount_; ++i) {
-        const Puff& p = puffs_[i];
-        if (p.age <= 0) continue;
-        const float w = clamp01(p.age / 0.05f) * clamp01((p.life - p.age) / 0.30f);
-        const float hx = (cx_ + p.x * outer_) * 0.5f, hy = (cy_ + p.y * outer_) * 0.5f, hr = p.r * hs;
-        if (hr < 0.5f) continue;
-        const float inv = 1 / (hr * hr), zScale = hr * 5;
-        const int x0 = hx - hr < 0 ? 0 : int(hx - hr), x1 = int(hx + hr) + 1 > fW_ ? fW_ : int(hx + hr) + 1;
-        const int y0 = hy - hr < 0 ? 0 : int(hy - hr), y1 = int(hy + hr) + 1 > fH_ ? fH_ : int(hy + hr) + 1;
-        for (int y = y0; y < y1; ++y) {
-            const float dy2 = (y - hy) * (y - hy);
-            uint8_t* cov = foam_ + size_t(y) * fW_;
-            uint8_t* hgt = foamLit_ + size_t(y) * fW_;
-            for (int x = x0; x < x1; ++x) {
-                const float q = ((x - hx) * (x - hx) + dy2) * inv;
-                if (q >= 1) continue;
-                const int li = int(q * 63);
-                const int z = int(zScale * puffLut_[li] * (1.0f / 255));       // ball height
-                if (z > hgt[x]) hgt[x] = uint8_t(z > 255 ? 255 : z);
-                const int c = int(w * (q > 0.75f ? (1 - q) * 4 : 1) * 255);   // soft rim
-                if (c > cov[x]) cov[x] = uint8_t(c);
+// Additive subpixel trails, gathered from just the adjacent scanline buckets.
+// No big circles, height maps, blur passes or frame-random surface noise.
+void Stargate::particleRow(int y, uint16_t* light) const {
+    memset(light, 0, size_t(width_) * sizeof(uint16_t));
+    const int first = y > 4 ? y - 4 : 0;
+    const int last = y + 4 < height_ ? y + 4 : height_ - 1;
+    for (int row = first; row <= last; ++row) {
+        for (uint16_t i = particleRows_[row]; i != NoParticle; i = particles_[i].next) {
+            const BurstParticle& p = particles_[i];
+            // Integer interpolation visits each pixel of the short trail once.
+            const int ax = p.dx < 0 ? -p.dx : p.dx, ay = p.dy < 0 ? -p.dy : p.dy;
+            const int steps = ax > ay ? ax : ay;
+            for (int j = 0; j <= steps; ++j) {
+                const int sy = p.sy - (steps ? p.dy * j / steps : 0);
+                const int sx = p.sx - (steps ? p.dx * j / steps : 0);
+                if (y != sy && y != sy + 1) continue;
+                const int wy = y == sy ? 255 - p.subY : p.subY;
+                const int power = p.light * (5 - j) * wy / (5 * 255);
+                for (int k = 0; k < 2; ++k) {
+                    const int x = sx + k;
+                    if (x < 0 || x >= width_) continue;
+                    const int wx = k ? p.subX : 255 - p.subX;
+                    const int v = light[x] + power * wx * 3 / (255 * 2);
+                    light[x] = uint16_t(v > 1023 ? 1023 : v);
+                }
             }
         }
-    }
-    // Height -> light, in place, keeping the original rows above and here.
-    uint8_t above[480], here[480];
-    const uint32_t churn = uint32_t(time_ * 30);    // the surface boils: new roughness 30 times a second
-    memcpy(here, foamLit_, size_t(fW_));
-    memcpy(above, here, size_t(fW_));
-    for (int y = 0; y < fH_; ++y) {
-        uint8_t* l = foamLit_ + size_t(y) * fW_;
-        const uint8_t* below = y + 1 < fH_ ? l + fW_ : here;
-        const uint8_t* cov = foam_ + size_t(y) * fW_;
-        uint8_t next[480];
-        memcpy(next, below, size_t(fW_));
-        for (int x = 0; x < fW_; ++x) {
-            if (!cov[x]) { l[x] = 0; continue; }
-            const uint32_t h = hash(uint32_t(x) + churn * 977u, uint32_t(y) + churn * 131u);
-            const float sx = (here[x + 1 < fW_ ? x + 1 : x] - here[x > 0 ? x - 1 : x]) * 0.125f + ((h & 15) - 7.5f) * 0.045f;
-            const float sy = (next[x] - above[x]) * 0.125f + (((h >> 4) & 15) - 7.5f) * 0.045f;
-            // Surface direction (-sx, -sy, 1); light from the top left and front.
-            const float lambert = (sx * 0.45f + sy * 0.55f + 0.70f) / sqrtf(sx * sx + sy * sy + 1);
-            l[x] = uint8_t(clamp255(int(35 + 225 * clamp01(lambert))));
-        }
-        memcpy(above, here, size_t(fW_));
-        memcpy(here, next, size_t(fW_));
     }
 }
 
@@ -575,7 +565,7 @@ void Stargate::update(uint32_t dtMs) {
         d.y += d.vy * dt;
         ++i;
     }
-    updateFoam(dt);
+    updateBurst(dt);
 
     switch (state_) {
         case GateState::Idle:
@@ -639,9 +629,8 @@ void Stargate::update(uint32_t dtMs) {
             if (prev < at && t >= at) { spawnBurst(); surge_ = 1; events_ |= EvKawoosh; }
             if (t >= at) {
                 const float b = t - at;
-                foamFront_ = b < 0.32f;   // once it falls back it is behind the ramp
                 horizon_ = 1;
-                flash_ = b < 0.05f ? 1.0f : clamp01(1 - (b - 0.05f) * 4);
+                flash_ = clamp01(1 - b / 0.09f);
                 spill_ = 1.6f - 0.75f * clamp01((b - 0.25f) / 0.7f);
                 if (b >= BurstSeconds) { state_ = GateState::Open; phaseTime_ = 0; flash_ = 0; }
             }
@@ -672,30 +661,6 @@ void Stargate::update(uint32_t dtMs) {
 }
 
 // ---------------------------------------------------------------------------
-// The burst, from the half-resolution maps: bilinear thickness gives the
-// coverage, bilinear lighting picks the colour from the water palette.
-
-uint16_t Stargate::foamPixel(int x, int y, uint16_t under) const {
-    float fx = x * 0.5f - 0.25f, fy = y * 0.5f - 0.25f;
-    if (fx < 0) fx = 0;
-    if (fy < 0) fy = 0;
-    int ix = int(fx), iy = int(fy);
-    if (ix > fW_ - 2) ix = fW_ - 2;
-    if (iy > fH_ - 2) iy = fH_ - 2;
-    const float tx = clamp01(fx - ix), ty = clamp01(fy - iy);
-    const size_t i = size_t(iy) * fW_ + ix;
-    const float w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
-    const float d = foam_[i] * w00 + foam_[i + 1] * w10 + foam_[i + fW_] * w01 + foam_[i + fW_ + 1] * w11;
-    const float alpha = d * (1.0f / 255);
-    if (alpha <= 0) return under;
-    const float l = foamLit_[i] * w00 + foamLit_[i + 1] * w10 + foamLit_[i + fW_] * w01 + foamLit_[i + fW_ + 1] * w11;
-    const uint16_t c = palette_[clamp255(int(30 + l * 0.88f + flash_ * 60))];
-    if (alpha >= 1) return c;
-    int r, g, b;
-    unpack(c, r, g, b);
-    return mix(under, r, g, b, alpha);
-}
-
 bool Stargate::composeRows(int y0, int rows, uint16_t* out, uint8_t scale, bool swapBytes) const {
     if (!scene_ || !out || scale == 0 || y0 < 0 || rows <= 0 || y0 + rows > height_) return false;
     const Look& k = Looks[uint8_t(style_)];
@@ -707,6 +672,8 @@ bool Stargate::composeRows(int y0, int rows, uint16_t* out, uint8_t scale, bool 
     const bool blur = trackSpeed_ > 0.2f;
     const float blurStep = trackSpeed_ * 0.012f;           // turns between motion-blur samples
     uint8_t dropBuf[480];
+    uint16_t burstLight[480];
+    const bool bursting = burstAge_ >= 0;
 
     // Horizon waves: phase (turns) = rowPhase + x * perPixel.
     float perPixel[6], waveTime[6], slopeX[6], slopeY[6];
@@ -725,6 +692,8 @@ bool Stargate::composeRows(int y0, int rows, uint16_t* out, uint8_t scale, bool 
         const float V = (y - cy_) / Rh;
         float rowPhase[6];
         for (int i = 0; i < 6; ++i) rowPhase[i] = (Waves[i].dy * V - Waves[i].dx * cx_ / Rh) * Waves[i].freq - waveTime[i];
+
+        if (bursting) particleRow(y, burstLight);
 
         // Droplets crossing this row: short streaks along their velocity.
         uint8_t* dropRow = nullptr;
@@ -799,6 +768,9 @@ bool Stargate::composeRows(int y0, int rows, uint16_t* out, uint8_t scale, bool 
                         const float centre = 1 - rn * rn;            // brighter in the middle
                         float v = k.baseLight + 45 * centre + 70 * centre * centre * centre + diffuse * 60 + cloud * 10
                                 + glint * 0.85f + flash_ * 230;
+                        // Let the fine particles read against deep water, then reveal
+                        // the calm horizon as the turbulence is absorbed.
+                        if (bursting) v *= 0.16f + 0.84f * smooth((burstAge_ - 0.85f) / 0.70f);
                         if (rn > 0.90f) v *= 0.45f + 0.55f * (1 - rn) / 0.10f;   // shadow under the lip
                         c = palette_[clamp255(int(v))];
                         emissive = true;
@@ -900,8 +872,14 @@ bool Stargate::composeRows(int y0, int rows, uint16_t* out, uint8_t scale, bool 
                 }
             }
 
-            // ---- the burst (in front of the ramp while it flies out) and the spray
-            if (foamActive_ && (foamFront_ || !(scene_[size_t(y) * W + x] & 1))) c = foamPixel(x, y, c);
+            // ---- fine turbulent particles, behind the ramp as they are absorbed
+            if (bursting && burstLight[x] && (burstAge_ < 0.55f || !(scene_[size_t(y) * W + x] & 1))) {
+                int r, g, b;
+                unpack(c, r, g, b);
+                const int f = burstLight[x];
+                // Blue low lights turn icy white where paths cross.
+                c = rgb(r + f * 3 / 4, g + f * 9 / 10, b + f);
+            }
             if (dropRow && dropRow[x]) {
                 int r, g, b;
                 unpack(c, r, g, b);
