@@ -448,12 +448,12 @@ void Stargate::spawnDrops(int count, float x, float y, float radius, float speed
 }
 
 // The opening, in three acts, with native-resolution motes:
-//  1. Eruption: motes leave a small core in staggered jets, fast and white-hot,
+//  1. Eruption: turning motes leave a small core in staggered jets, white-hot,
 //     and the burst bulges towards the viewer (deeper motes spill over the stone).
-//  2. Turbulence: drag slows them and a changing, divergence-free field breaks
-//     them into local eddies (three spatial frequencies; no global spiral).
-//  3. Suction: a spring pulls them back into the gate, where they fade out as
-//     the calm water appears from the centre.
+//  2. Turbulence: radial braking holds their spread while a changing curl field
+//     keeps them moving over a continuous, depth-dependent turn.
+//  3. Suction: a spring pulls them back into the water, where they fade out.
+// The water forms alongside the eruption, advancing from the rim inwards.
 constexpr float BurstStagger = 0.24f;   // seconds over which the jets leave the core
 constexpr int MaxTrail = 7;             // trail length in pixels (particleRow scans this far)
 
@@ -487,12 +487,14 @@ void Stargate::updateBurst(float dt) {
     memset(particleRows_, 0xFF, sizeof(particleRows_));
     if (burstAge_ >= BurstSeconds) { burstAge_ = -1; return; }
     const float t = burstAge_;
-    const float swirl = smooth((t - 0.12f) / 0.30f);                 // eddies take over from the jets
-    const float pull = 18 * smooth((t - 0.42f) / 0.55f);
-    const float bulge = 0.60f * smooth(t / 0.20f) * (1 - smooth((t - 0.35f) / 0.55f));
+    const float swirl = 0.70f + 0.30f * smooth(t / 0.35f);          // eddies are present from birth
+    const float returnAt = config::BurstReturnMs * 0.001f;
+    const float hold = smooth((t - 0.22f) / 0.36f) * (1 - smooth((t - returnAt) / 0.25f));
+    const float pull = 14 * smooth((t - returnAt) / 0.65f);        // churn at full spread before returning
+    const float bulge = 0.60f * smooth(t / 0.20f) * (1 - smooth((t - returnAt) / 0.55f));
     const float fade = smooth((BurstSeconds - t) / 0.40f);
     // Semi-implicit drag stays stable at slow device frame rates.
-    const float drag = 1 / (1 + dt * (t < 0.35f ? 3.6f : 2.6f));
+    const float drag = 1 / (1 + dt * (3.6f - smooth((t - 0.18f) / 0.40f)));
     for (int i = 0; i < config::BurstParticles; ++i) {
         BurstParticle& p = particles_[i];
         const float age = t - burstDelay(i);
@@ -507,21 +509,48 @@ void Stargate::updateBurst(float dt) {
         const float flowX = 0.65f * a + 0.28f * b + 0.04f * c;
         const float flowY = -0.48f * a + 0.39f * b - 0.32f * c;
         const float step = age < dt ? age : dt;                        // born mid-frame
-        p.vx = (p.vx + (flowX * 5.5f * swirl - p.x * pull) * step) * drag;
-        p.vy = (p.vy + (flowY * 5.5f * swirl - p.y * pull) * step) * drag;
+        const float radius2 = p.x * p.x + p.y * p.y;
+        p.vx = (p.vx + (flowX * 6.2f * swirl - p.x * pull) * step) * drag;
+        p.vy = (p.vy + (flowY * 6.2f * swirl - p.y * pull) * step) * drag;
+        // Brake only radial motion: eddies keep moving across the held cloud.
+        if (hold > 0 && radius2 > 1e-6f) {
+            const float radial = (p.vx * p.x + p.vy * p.y) / radius2;
+            p.vx -= p.x * radial * hold;
+            p.vy -= p.y * radial * hold;
+        }
         p.x += p.vx * step; p.y += p.vy * step;
+        if (hold > 0 && radius2 > 1e-6f) {
+            // Tangential Euler steps also drift outwards; keep the held radius.
+            const float moved2 = p.x * p.x + p.y * p.y;
+            if (moved2 > 1e-6f) {
+                const float correction = 1 + hold * (sqrtf(radius2 / moved2) - 1);
+                p.x *= correction; p.y *= correction;
+            }
+        }
+        // Carry the same turn through eruption, hold and return. Rotating both
+        // position and velocity preserves the radial pause and local eddies.
+        const float turnRate = 1.15f + 0.65f * depth;              // radians/second, varied by layer
+        const float halfTurn = turnRate * step * 0.5f;
+        const float turnNorm = 1 / (1 + halfTurn * halfTurn);
+        const float sn = 2 * halfTurn * turnNorm;
+        const float cs = (1 - halfTurn * halfTurn) * turnNorm;
+        const float beforeX = p.x, beforeVx = p.vx;
+        p.x = beforeX * cs - p.y * sn; p.y = beforeX * sn + p.y * cs;
+        p.vx = beforeVx * cs - p.vy * sn; p.vy = beforeVx * sn + p.vy * cs;
+        const float motionX = p.vx - p.y * turnRate;
+        const float motionY = p.vy + p.x * turnRate;
         const float perspective = 1 + depth * bulge;
         const float sx = cx_ + p.x * outer_ * perspective, sy = cy_ + p.y * outer_ * perspective;
         p.sx = int16_t(floorf(sx)); p.sy = int16_t(floorf(sy));
         p.subX = uint8_t((sx - p.sx) * 255); p.subY = uint8_t((sy - p.sy) * 255);
         // Trail: the distance covered in ~1/15 s, capped to MaxTrail pixels.
-        const float tx = p.vx * outer_ * perspective * 0.065f;
-        const float ty = p.vy * outer_ * perspective * 0.065f;
+        const float tx = motionX * outer_ * perspective * 0.065f;
+        const float ty = motionY * outer_ * perspective * 0.065f;
         const float trailScale = float(MaxTrail) / (fabsf(tx) + fabsf(ty) + float(MaxTrail));
         p.dx = int8_t(tx * trailScale);
         p.dy = int8_t(ty * trailScale);
         // Fast motes are white-hot; slow ones glow blue. A soft twinkle per mote.
-        const float speed = fabsf(p.vx) + fabsf(p.vy);
+        const float speed = fabsf(motionX) + fabsf(motionY);
         const uint32_t h = hash(uint32_t(i), rng_);
         const float glint = 0.80f + 0.20f * wave(t * (1.5f + depth) + (h & 255) * (1.0f / 255));
         const float r2 = p.x * p.x + p.y * p.y;
@@ -715,6 +744,8 @@ bool Stargate::composeRows(int y0, int rows, uint16_t* out, uint8_t scale, bool 
     uint8_t dropBuf[480];
     uint16_t burstLight[480];
     const bool bursting = burstAge_ >= 0;
+    // A thin rim appears with the first motes, then the water fills inwards.
+    const float openingHole = bursting ? 0.96f * (1 - smooth(burstAge_ / 0.65f)) : 0;
 
     // Horizon waves: phase (turns) = rowPhase + x * perPixel.
     float perPixel[6], waveTime[6], slopeX[6], slopeY[6];
@@ -777,7 +808,7 @@ bool Stargate::composeRows(int y0, int rows, uint16_t* out, uint8_t scale, bool 
                     // after the burst and touch ripples add up to a slope; where it
                     // mirrors the light into the eye there is a white glint.
                     const float rn = rr / HorizonR;
-                    if (water && rn <= horizon_) {
+                    if (water && rn <= horizon_ && rn >= openingHole) {
                         const float U = (x - cx_) / Rh;
                         float gx = 0, gy = 0;
                         int i0 = 0, i1 = 0;
@@ -809,14 +840,20 @@ bool Stargate::composeRows(int y0, int rows, uint16_t* out, uint8_t scale, bool 
                         const float centre = 1 - rn * rn;            // brighter in the middle
                         float v = k.baseLight + 45 * centre + 70 * centre * centre * centre + diffuse * 60 + cloud * 10
                                 + glint * 0.85f + flash_ * 230;
-                        // During the burst: a bright core races out with the jets;
-                        // then deep water lets the motes read, and the calm horizon
-                        // appears from the centre outwards as they are absorbed.
-                        if (bursting) v = v * (0.30f + 0.70f * smooth((burstAge_ - 0.70f - 0.40f * rn) / 0.45f)) + burstGlow(rn);
                         if (rn > 0.90f) v *= 0.45f + 0.55f * (1 - rn) / 0.10f;   // shadow under the lip
                         c = palette_[clamp255(int(v))];
                         emissive = true;
                         if (state_ == GateState::Closing && rn > horizon_ - 0.07f) c = palette_[225];
+                    }
+                    // The eruption also lights the remaining hole in the water.
+                    if (bursting) {
+                        const int glow = int(burstGlow(rn) + flash_ * 230 * (1 - smooth(rn / 0.22f)));
+                        if (glow > 0) {
+                            int r, g, b;
+                            unpack(c, r, g, b);
+                            c = rgb(r + glow * 3 / 4, g + glow * 9 / 10, b + glow);
+                            emissive = true;
+                        }
                     }
                 } else if (rr >= TrackIn && rr < TrackOut) {
                     // ---- symbol ring (motion-blurred while spinning)

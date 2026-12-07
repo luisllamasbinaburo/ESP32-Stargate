@@ -26,8 +26,9 @@ constexpr uint32_t LockMs      = 380;   // top chevron engaging + symbol locking
 constexpr uint32_t AutoCloseMs = 0;     // 0 = stay open; otherwise shut down after this long
 
 // ---- Opening turbulence ---------------------------------------------------
-constexpr uint16_t BurstParticles = 1280; // 35 KiB of particle storage; increase only after measuring FPS
-constexpr uint32_t BurstMs        = 1650; // outward rush, turbulence, then suction
+constexpr uint16_t BurstParticles = 1792; // 49 KiB of particle storage
+constexpr uint32_t BurstReturnMs  = 1100; // let the expanded cloud churn before suction starts
+constexpr uint32_t BurstMs        = 2500; // outward rush, turbulence, then gentle suction
 
 // ---- M5Stack Dial rotary encoder --------------------------------------------
 constexpr int8_t EncoderPinA      = 40;   // -1 to disable

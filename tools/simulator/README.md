@@ -15,7 +15,7 @@ It builds the project, runs the script below and writes to `docs/images/`:
 | File | Content |
 |---|---|
 | `demo.gif` | The whole script on a round knob mock-up, 20 FPS, 55 % size |
-| `opening.gif` | Opening close-up at 2x native resolution, with the particle burst |
+| `opening.gif` | Opening close-up at 1.5x native resolution, with the particle burst |
 | `dialing.png` | One chevron locked, the ring spinning (motion blur) |
 | `kawoosh.png`, `kawoosh2.png` | The burst at its peak and being pulled back |
 | `open.png`, `ripple.png` | Open gate, and right after a touch |
@@ -46,4 +46,4 @@ cmake --build tools/simulator/build --config Release
 
 On Linux/macOS the executable is `tools/simulator/build/stargate_sim`; encode the frames with the same `magick` commands as in `make_images.ps1`.
 
-The opening uses the configured particle count (1280 by default) and duration. The screenshots are taken 400 ms and 1200 ms after the burst event, rather than at hard-coded dialing times. Desktop rendering does not measure ESP32 performance.
+The opening uses the configured particle count (1792 by default) and duration. The screenshots are taken 250 ms after the burst event and 350 ms after the configured suction start, rather than at hard-coded dialing times. Desktop rendering does not measure ESP32 performance.

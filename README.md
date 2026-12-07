@@ -14,7 +14,7 @@ The ring fills most of the round screen, with a band of the room around it and t
 ## Features
 
 - **Short dialing sequence**: the ring alternates direction (motion-blurred while it spins), the top chevron moves down and engages, the symbol under it lights up. After three symbols the remaining chevrons light up at once.
-- **Explosive opening**: 1280 particles erupt from a bright core in ragged jets, bulge out over the stone, break into local eddies and are pulled back into the centre as the water appears. Fast particles are white-hot with longer trails; slow ones glow blue.
+- **Explosive opening**: 1792 particles erupt from a bright core in ragged jets, bulge out over the stone, break into local eddies and are pulled back into the water, which fills from the rim towards the centre. Fast particles are white-hot with longer trails; slow ones glow blue.
 - **Water-like event horizon**: a surface of travelling waves shaded from its slope, with white glints where it mirrors the light and a brighter centre. It heaves after the burst and calms down.
 - **Touch to ripple**: a wave spreads from the point you touch, with a small splash.
 - **The room**: wall, lamps, red clamps, a hazard stripe and the ramp with its railings in front of the gate.
@@ -38,11 +38,11 @@ The ring fills most of the round screen, with a band of the room around it and t
 
 **The event horizon** is a water surface seen from the front. Six waves travel across it in different directions and at different sizes; slow rings from the centre, the heave after the burst and up to four touch ripples are added on top. Only the slope of the surface matters: it shades the water a little lighter or darker, and where it is tilted just right to mirror the light into your eye there is a white glint. That is what makes it read as water rather than noise. The wave phases are computed once per row and per pixel from a sine table, so it is cheap. A 256-entry palette turns the result into deep blue, light blue and white.
 
-**The burst** uses 1280 independently moving particles, drawn at native resolution, in three acts. *Eruption*: the particles leave a small core in staggered jets (a few uneven lobes make them ragged) while a disc of light races out with them; the deeper ones are projected larger, so the burst bulges towards you and spills over the stone. *Turbulence*: drag slows them and a changing curl field takes over: three travelling sine potentials at different spatial scales make local eddies, with a small depth offset between layers. There is no common orbit or global spiral. *Suction*: a spring pulls them back into the centre, where they fade, and the calm water appears from the centre outwards. Brightness and trail length follow each particle's speed, so the jets are white-hot streaks and the eddies are fine blue motes.
+**The burst** uses 1792 independently moving particles, drawn at native resolution, in three acts. *Eruption*: the particles turn from birth as they leave a small core in staggered jets (a few uneven lobes make them ragged) while a disc of light races out with them; the deeper ones are projected larger, so the burst bulges towards you and spills over the stone. *Turbulence*: the cloud stays expanded until suction starts at 1.1 seconds. Radial braking holds each particle at its expanded radius while a changing curl field keeps tangential motion alive: three travelling sine potentials at different spatial scales make local eddies, with a small depth offset between layers. A continuous turn runs through expansion, hold and return, at a slightly different rate in each depth layer. Radial braking blends in and out gradually. *Suction*: a spring pulls them back into the centre, where they fade. The water starts forming alongside the eruption: a thin rim advances inwards and reaches the centre in 650 ms. Brightness and trail length follow each particle's speed, so the jets are white-hot streaks and the eddies are fine blue motes.
 
-Particles are grouped by screen row after each simulation step. Composing a display strip only visits nearby row buckets and adds their light into one temporary scanline. There is no full-screen particle buffer, half-resolution height map or per-particle allocation. At the default count the particle array uses **35 KiB**; reduce `BurstParticles` if measured device frame time is too high.
+Particles are grouped by screen row after each simulation step. Composing a display strip only visits nearby row buckets and adds their light into one temporary scanline. There is no full-screen particle buffer, half-resolution height map or per-particle allocation. At the default count the particle array uses **49 KiB**; reduce `BurstParticles` if measured device frame time is too high.
 
-<p align="center"><img src="docs/images/opening.gif" width="360" alt="Close-up of the opening: a bright core erupts in white jets that bulge over the ring, break into eddies and are pulled back into the centre as the water appears"></p>
+<p align="center"><img src="docs/images/opening.gif" width="360" alt="Close-up of the opening: a bright core erupts in white jets that bulge over the ring, break into eddies and are pulled back into the water"></p>
 
 | Dialing | Burst | Pulled back | Touch ripple | Shutting down |
 |---|---|---|---|---|
@@ -68,7 +68,7 @@ The circular crop and knob in the main demo belong to the simulator presentation
 
 The sketch uses [M5Unified](https://github.com/m5stack/M5Unified). The Dial's knob is read directly from its encoder pins (GPIO 40/41), as M5Unified does not cover it.
 
-At 240x240 the renderer uses about 214 KiB of RAM (the static scene, quadrant maps, particle array and fixed state), plus 7.5 KiB for the two DMA strips. The exact figure and the free heap are printed at boot, and the frame time every 60 frames (115200 baud). Particle performance has not been measured on the device.
+At 240x240 the renderer uses about 228 KiB of RAM (the static scene, quadrant maps, particle array and fixed state), plus 7.5 KiB for the two DMA strips. The exact figure and the free heap are printed at boot, and the frame time every 60 frames (115200 baud). Particle performance has not been measured on the device.
 
 ## Controls
 
@@ -108,7 +108,8 @@ Everything is in [`Stargate/Config.h`](Stargate/Config.h):
 | `GateRadius` | 0.84 | Outer radius of the ring, fraction of half the screen |
 | `Chevrons` | 3 | Symbols dialed one by one (1–9); the other chevrons then light up at once |
 | `SpinMs`, `LockMs` | 650, 380 | Time per dialed symbol: ring spin, then chevron lock |
-| `BurstParticles`, `BurstMs` | 1280, 1650 | Particle count and opening duration; tune the count using measured device frame time |
+| `BurstParticles`, `BurstMs` | 1792, 2500 | Particle count and opening duration; tune the count using measured device frame time |
+| `BurstReturnMs` | 1100 | Time after eruption before suction starts; the expanded cloud keeps churning until then |
 | `AutoCloseMs` | 0 | Shut down after this long open (0 = never) |
 | `EncoderPinA`, `EncoderPinB` | 40, 41 | Dial encoder pins (-1 to disable) |
 | `StepsPerSymbol` | 4 | Encoder steps per symbol when turning by hand |

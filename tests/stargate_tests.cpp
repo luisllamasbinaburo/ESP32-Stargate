@@ -73,7 +73,7 @@ int main() {
     require(frame.front() == 0xBEEF && frame.back() == 0xBEEF, "burst buffer bounds");
 
     // Open: the centre is lit blue water.
-    run(g, 2000);
+    run(g, int(config::BurstMs));
     require(g.state() == GateState::Open, "open after the burst");
     g.composeRows(0, H, pixels);
     require(frame.front() == 0xBEEF && frame.back() == 0xBEEF, "no buffer overrun");

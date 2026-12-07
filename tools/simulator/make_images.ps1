@@ -23,8 +23,8 @@ if ($LASTEXITCODE) { throw 'Simulation failed' }
 magick -delay 5 -loop 0 (Join-Path $frameDir 'frame-*.ppm') -resize 55% -colors 96 -fuzz 3% -layers OptimizeTransparency (Join-Path $imageDir 'demo.gif')
 if ($LASTEXITCODE) { throw 'GIF encoding failed' }
 
-# Opening close-up at 2x native resolution, preserving the tiny particle trails.
-magick -delay 5 -loop 0 (Join-Path $frameDir 'opening-*.ppm') -colors 128 -layers Optimize (Join-Path $imageDir 'opening.gif')
+# Opening close-up at 1.5x native resolution; point sampling keeps trails sharp.
+magick -delay 5 -loop 0 (Join-Path $frameDir 'opening-*.ppm') -filter point -resize 75% -colors 112 -layers Optimize (Join-Path $imageDir 'opening.gif')
 if ($LASTEXITCODE) { throw 'Opening GIF encoding failed' }
 
 foreach ($still in @('dialing', 'kawoosh', 'kawoosh2', 'open', 'ripple', 'closing', 'styles', 'device')) {

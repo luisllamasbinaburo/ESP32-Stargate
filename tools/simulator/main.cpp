@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
             if (!savedBurst && burstStart >= 0 && t - burstStart >= 250) {
                 round(screen, 2, false).save(out / "kawoosh.ppm"); savedBurst = true;
             }
-            if (!savedBurst2 && burstStart >= 0 && t - burstStart >= 1050) {
+            if (!savedBurst2 && burstStart >= 0 && t - burstStart >= int(config::BurstReturnMs) + 350) {
                 round(screen, 2, false).save(out / "kawoosh2.ppm"); savedBurst2 = true;
             }
             if (t == 7600) { round(screen, 2, false).save(out / "open.ppm"); round(screen, 2, true).save(out / "device.ppm"); classicOpen = screen; }
