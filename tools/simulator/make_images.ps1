@@ -18,10 +18,14 @@ if (-not (Test-Path -LiteralPath $simExe)) { $simExe = Join-Path $buildDir 'tool
 & $simExe $frameDir
 if ($LASTEXITCODE) { throw 'Simulation failed' }
 
-# Main GIF: the device mock-up at 20 FPS, 55 % size to stay near 4 MB.
+# Main GIF: the device mock-up at 20 FPS, 55 % size.
 # ImageMagick expands the wildcard itself (in name order): no command-line length limit.
 magick -delay 5 -loop 0 (Join-Path $frameDir 'frame-*.ppm') -resize 55% -colors 96 -fuzz 3% -layers OptimizeTransparency (Join-Path $imageDir 'demo.gif')
 if ($LASTEXITCODE) { throw 'GIF encoding failed' }
+
+# Opening close-up at 2x native resolution, preserving the tiny particle trails.
+magick -delay 5 -loop 0 (Join-Path $frameDir 'opening-*.ppm') -colors 128 -layers Optimize (Join-Path $imageDir 'opening.gif')
+if ($LASTEXITCODE) { throw 'Opening GIF encoding failed' }
 
 foreach ($still in @('dialing', 'kawoosh', 'kawoosh2', 'open', 'ripple', 'closing', 'styles', 'device')) {
     magick (Join-Path $frameDir "$still.ppm") (Join-Path $imageDir "$still.png")

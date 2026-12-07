@@ -61,6 +61,17 @@ int main() {
     require(g.lockedChevrons() == 9 && (events & gate::EvKawoosh), "all chevrons lit, then the burst");
     require(g.composeRows(0, H, pixels), "compose the burst");
 
+    // DMA strips must reproduce the full frame exactly while particles cross
+    // strip boundaries. Composition must not advance or mutate the simulation.
+    const std::vector<uint16_t> burstFrame(pixels, pixels + size_t(W) * H);
+    std::vector<uint16_t> strips(size_t(W) * H);
+    for (int y = 0; y < H; y += 7) {
+        const int rows = H - y < 7 ? H - y : 7;
+        require(g.composeRows(y, rows, strips.data() + size_t(y) * W), "particle strip composition");
+    }
+    require(strips == burstFrame, "burst matches across strip boundaries");
+    require(frame.front() == 0xBEEF && frame.back() == 0xBEEF, "burst buffer bounds");
+
     // Open: the centre is lit blue water.
     run(g, 2000);
     require(g.state() == GateState::Open, "open after the burst");
@@ -105,9 +116,15 @@ int main() {
     std::vector<uint16_t> fa(size_t(W) * H), fb(fa.size());
     require(a.begin(W, H) && b.begin(W, H), "determinism allocation");
     a.dial(); b.dial();
-    run(a, dialMs + 3000); run(b, dialMs + 3000);
+    run(a, dialMs + 800); run(b, dialMs + 800);
     a.composeRows(0, H, fa.data()); b.composeRows(0, H, fb.data());
-    require(fa == fb, "deterministic");
+    require(a.state() == GateState::Kawoosh && fa == fb, "deterministic turbulent burst");
+    run(a, 200);
+    a.composeRows(0, H, fa.data());
+    require(fa != fb, "turbulent particles move");
+    a.shutdown();
+    run(a, 1200);
+    require(a.state() == GateState::Idle, "shutdown during the burst completes");
     require(!a.begin(1, 1) && a.composeRows(0, H, fa.data()), "renderer survives a failed begin");
 
     // Half resolution (Core2 path) works too.
@@ -118,6 +135,23 @@ int main() {
     std::vector<uint16_t> fw(240 * 135);
     require(wide.begin(240, 135) && wide.composeRows(0, 135, fw.data()), "240x135 (StickC Plus)");
 
+    // Small, portrait, odd and maximum dimensions exercise particle clipping
+    // at the screen edges, including the fractional-pixel trail footprint.
+    const int sizes[][2] = {{64, 48}, {135, 240}, {160, 120}, {239, 237}, {480, 480}};
+    for (const auto& size : sizes) {
+        Stargate clipped;
+        const int w = size[0], h = size[1];
+        std::vector<uint16_t> output(size_t(w) * h + 2, 0xBEEF);
+        require(clipped.begin(uint16_t(w), uint16_t(h)), "particle clipping allocation");
+        clipped.dial();
+        run(clipped, dialMs + 600);
+        for (int t = 0; t < 1400; t += 100) {
+            clipped.update(100);
+            require(clipped.composeRows(0, h, output.data() + 1), "slow-frame burst composition");
+            require(output.front() == 0xBEEF && output.back() == 0xBEEF, "particle clipping bounds");
+        }
+    }
+    std::cout << "240x240 renderer memory: " << g.memoryBytes() << " bytes\n";
     std::cout << "All stargate checks passed\n";
     return 0;
 }
