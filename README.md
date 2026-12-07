@@ -1,0 +1,144 @@
+# ESP32-Stargate
+
+A star gate that dials, bursts open and ripples, made for the round screen of the M5Stack Dial. Press the dial, watch seven chevrons lock, and touch the water.
+
+<p align="center"><img src="docs/images/demo.gif" width="360" alt="A round display: a stone ring turns its symbols, seven chevrons light up, a burst of water fills the screen and falls back, touches ripple the event horizon, the style changes to teal and the gate shuts down"></p>
+
+![ESP32-S3](https://img.shields.io/badge/platform-ESP32--S3-blue)
+![M5Stack Dial](https://img.shields.io/badge/device-M5Stack%20Dial-orange)
+![Arduino](https://img.shields.io/badge/framework-Arduino-00979D)
+![License](https://img.shields.io/badge/license-Apache--2.0-blue)
+
+The ring fills the round screen, so the edge of the display becomes the edge of the gate. Dialing spins the ring of symbols back and forth; each time it stops, the top chevron moves down onto the symbol and another chevron lights up. After the seventh, the water bursts out towards you, fills the screen and is sucked back into a shimmering surface that lights the stone blue. Touch it and it ripples where your finger lands. Turn the knob and the symbol ring follows. Everything is computed on the ESP32 each frame: no video, no image arrays.
+
+## Features
+
+- **Full dialing sequence**: the ring alternates direction (motion-blurred while it spins), the top chevron moves down and engages, the symbol under it lights up, the next chevron comes on.
+- **The burst**: a white flash, then the water erupts past the ring and fills the screen, throws spray, swirls and is pulled back in.
+- **Water-like event horizon**: moving caustics, concentric ripples with relief, a brighter centre.
+- **Touch to ripple**: a wave spreads from the point you touch.
+- **Turn the knob**: spin the symbol ring by hand while the gate is idle, with clicks.
+- **Light**: lit chevrons glow on the stone; the open horizon lights the ring blue.
+- **Two styles**: classic (grey stone, orange chevrons) and Atlantis (dark ring, cyan lights, teal room).
+- Clicks, clunks and a rushing burst on the buzzer (can be turned off).
+- Same renderer runs on a PC simulator, which generates every image in this README.
+
+## How it works
+
+<p align="center"><img src="docs/images/open.png" width="420" alt="The open gate: blue water with white caustic lines, orange chevrons lit and glowing on the stone"></p>
+
+**Polar maps.** Everything here is round, so each pixel needs its radius and angle. They are computed once for one quadrant of the screen (the other three are mirrored), which saves three quarters of the memory. Each frame then draws the ring, the symbols and the chevrons directly in polar coordinates.
+
+**The static scene is drawn once**, with 2×2 supersampling for smooth edges: the room seen through the gate, the carved stone with its grooves and bevels lit from above, and the back plate with its bolts. Each frame only redraws what moves or lights up.
+
+**The symbol ring.** Angle minus the ring's rotation picks one of 39 cells, and each cell shows a made-up symbol (a few strokes on a 3×4 grid, generated from a seed). Dialing picks a random symbol and eases the ring until it is under the top chevron, alternating direction each time. While it spins fast, each pixel averages three samples along the motion: motion blur.
+
+**The chevrons** are drawn analytically (a V-shaped housing with a light inside) with one-pixel anti-aliasing. The top one is drawn a little closer to the centre while it engages, so it visibly moves. Lit chevrons add a soft glow to the stone around them, from a small lookup table.
+
+**The event horizon** is a water surface seen from the front. A height field adds slow concentric ripples, the aftershock of the burst and up to four touch ripples. It bends four crossing sine patterns, and where they almost cancel out you get thin bright lines, which look like caustics on water. The slope of the ripples adds relief, and a 256-entry palette turns the result into deep blue, light blue and white.
+
+**The burst** is the same water erupting towards you. A dome (its height gives the shading) magnifies and twists the caustic pattern, radial jets streak outwards, the rim catches the light and the ragged edge blends softly into the scene. Its radius follows a fast ease-out, a short pause and an accelerating pull back, while the twist speeds up. Spray droplets fly out from the edge.
+
+| Dialing | Burst | Pulled back | Touch ripple | Shutting down |
+|---|---|---|---|---|
+| ![Dialing](docs/images/dialing.png) | ![Burst](docs/images/kawoosh.png) | ![Pulled back](docs/images/kawoosh2.png) | ![Ripple](docs/images/ripple.png) | ![Closing](docs/images/closing.png) |
+
+**Getting it to the screen.** The frame is composed in strips of 8 rows, and each strip is sent with DMA while the next one is being composed (two strip buffers, 7.5 KB). There is no full-screen colour framebuffer.
+
+## Styles
+
+![Classic and Atlantis styles](docs/images/styles.png)
+
+## Hardware
+
+| Device | Status |
+|---|---|
+| M5Stack Dial | 🟡 target device; not compiled or tested on hardware yet |
+| M5StickC Plus | 🟡 supported in code (gate fills the screen height), not compiled or tested |
+| M5Stack Core2 | 🟡 supported in code (renders at 160×120, upscaled ×2), not compiled or tested |
+
+The sketch uses [M5Unified](https://github.com/m5stack/M5Unified). The Dial's knob is read directly from its encoder pins (GPIO 40/41), as M5Unified does not cover it.
+
+On the Dial the renderer uses about 185 KB of RAM (the static scene and the quadrant maps), plus 7.5 KB for the two DMA strips. The exact figure and the free heap are printed at boot, and the frame time every 60 frames (115200 baud).
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Press the dial (button) | Dial / shut down (also aborts a dial in progress) |
+| Hold the button | Classic ↔ Atlantis style |
+| Turn the knob (gate idle) | Spin the symbol ring by hand |
+| Touch the water (gate open) | Ripple from that point |
+
+On boards without a touch screen, button B changes the style and tapping the device (IMU) ripples the water at a random point.
+
+## Getting started
+
+1. Install the [Arduino IDE](https://www.arduino.cc/en/software).
+2. In **File → Preferences → Additional boards manager URLs**, add:
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+3. In **Tools → Board → Boards Manager**, install **esp32 by Espressif Systems** (written for **4.0.0**).
+4. In **Tools → Manage Libraries**, install **M5Unified** (0.3.1 or later). It installs **M5GFX** (0.3.1 or later) as a dependency.
+5. Open [`Stargate/Stargate.ino`](Stargate/Stargate.ino).
+6. Select **Tools → Board → esp32 → M5Dial** (or **M5StickCPlus**, **M5Core2**) and your port, then **Upload**.
+
+From the command line:
+
+```
+arduino-cli compile -b esp32:esp32:m5stack_dial Stargate
+```
+
+## Configuration
+
+Everything is in [`Stargate/Config.h`](Stargate/Config.h):
+
+| Constant | Default | Purpose |
+|---|---:|---|
+| `Brightness` | 200 | Backlight, 0–255 |
+| `Rotation` | 0 | Screen rotation (1 for landscape boards) |
+| `GateRadius` | 0.91 | Outer radius of the ring, fraction of half the screen |
+| `Chevrons` | 7 | Chevrons to lock before the gate opens (up to 9) |
+| `SpinMs`, `LockMs` | 800, 520 | Time per chevron: ring spin, then chevron lock |
+| `AutoCloseMs` | 0 | Shut down after this long open (0 = never) |
+| `EncoderPinA`, `EncoderPinB` | 40, 41 | Dial encoder pins (-1 to disable) |
+| `StepsPerSymbol` | 4 | Encoder steps per symbol when turning by hand |
+| `TapThresholdG`, `TapCooldownMs` | 0.55, 180 | Tap sensitivity (IMU boards) |
+| `SoundEnabled`, `SoundVolume` | true, 110 | Buzzer / speaker effects |
+| `MinFrameMs` | 25 | Frame time floor (~40 FPS cap) |
+
+## Simulator
+
+`tools/simulator` compiles the real renderer (`Stargate.cpp`) on a PC, plays a scripted demo (knob, dial, burst, touches, style change, shutdown) and writes the images in `docs/images`. It needs CMake, a C++17 compiler (Visual Studio 2022 on Windows) and [ImageMagick](https://imagemagick.org).
+
+```powershell
+./tools/simulator/make_images.ps1
+```
+
+The same CMake project builds renderer checks (buffer bounds, knob, dialing, burst, touches, styles, shutdown, determinism, other screen sizes):
+
+```powershell
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+See [the simulator notes](tools/simulator/README.md).
+
+## Project structure
+
+```text
+Stargate/
+├── Stargate.ino      setup/loop: display strips (DMA), button, knob, touch
+├── Config.h          all tunable values
+├── Stargate.h / .cpp renderer and dialing sequence (pure C++)
+└── StargateSound.h   buzzer / speaker effects
+tools/simulator/      PC simulator and image script
+tests/                renderer checks (ctest)
+docs/images/          generated GIF and PNGs
+```
+
+## License
+
+[Apache License 2.0](LICENSE). Made by [Luis Llamas](https://www.luisllamas.es).
+
+A fan project inspired by the Stargate films and series. Everything is drawn procedurally: it contains no frames, artwork, symbols or sounds from them.

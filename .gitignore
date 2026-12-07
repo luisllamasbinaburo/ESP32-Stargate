@@ -1,0 +1,12 @@
+/build/
+/tools/simulator/build/
+/tools/simulator/frames/
+*.log
+*.bin
+*.elf
+*.o
+*.obj
+.vs/
+.vscode/
+__vm/
+secrets.h
