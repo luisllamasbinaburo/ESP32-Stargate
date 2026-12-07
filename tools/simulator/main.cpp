@@ -136,10 +136,10 @@ int main(int argc, char** argv) {
             if (!savedDial && gate.state() == gate::GateState::Dialing && gate.lockedChevrons() == 1 && gate.phase() > 0.25f) {
                 round(screen, 2, false).save(out / "dialing.ppm"); savedDial = true;
             }
-            if (!savedBurst && burstStart >= 0 && t - burstStart >= 400) {
+            if (!savedBurst && burstStart >= 0 && t - burstStart >= 250) {
                 round(screen, 2, false).save(out / "kawoosh.ppm"); savedBurst = true;
             }
-            if (!savedBurst2 && burstStart >= 0 && t - burstStart >= 1200) {
+            if (!savedBurst2 && burstStart >= 0 && t - burstStart >= 1050) {
                 round(screen, 2, false).save(out / "kawoosh2.ppm"); savedBurst2 = true;
             }
             if (t == 7600) { round(screen, 2, false).save(out / "open.ppm"); round(screen, 2, true).save(out / "device.ppm"); classicOpen = screen; }

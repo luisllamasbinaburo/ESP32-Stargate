@@ -2,7 +2,7 @@
 
 A star gate that dials, bursts open and ripples, made for the round screen of the M5Stack Dial. Press the dial, watch the chevrons lock, and touch the water.
 
-<p align="center"><img src="docs/images/demo.gif" width="360" alt="A round display: a stone ring with a ramp in front turns its symbols, the chevrons light up, fine turbulent particles rush out and are absorbed, touches ripple the event horizon, the style changes to teal and the gate shuts down"></p>
+<p align="center"><img src="docs/images/demo.gif" width="360" alt="A round display: a stone ring with a ramp in front turns its symbols, the chevrons light up, a burst of particles erupts from the centre, swirls and is absorbed, touches ripple the event horizon, the style changes to teal and the gate shuts down"></p>
 
 ![ESP32-S3](https://img.shields.io/badge/platform-ESP32--S3-blue)
 ![M5Stack Dial](https://img.shields.io/badge/device-M5Stack%20Dial-orange)
@@ -14,7 +14,7 @@ The ring fills most of the round screen, with a band of the room around it and t
 ## Features
 
 - **Short dialing sequence**: the ring alternates direction (motion-blurred while it spins), the top chevron moves down and engages, the symbol under it lights up. After three symbols the remaining chevrons light up at once.
-- **Turbulent opening**: 1280 tiny blue-white particles rush out, break into local eddies and are absorbed into the water. Subpixel motion and short additive trails keep them fine and fluid.
+- **Explosive opening**: 1280 particles erupt from a bright core in ragged jets, bulge out over the stone, break into local eddies and are pulled back into the centre as the water appears. Fast particles are white-hot with longer trails; slow ones glow blue.
 - **Water-like event horizon**: a surface of travelling waves shaded from its slope, with white glints where it mirrors the light and a brighter centre. It heaves after the burst and calms down.
 - **Touch to ripple**: a wave spreads from the point you touch, with a small splash.
 - **The room**: wall, lamps, red clamps, a hazard stripe and the ramp with its railings in front of the gate.
@@ -38,11 +38,11 @@ The ring fills most of the round screen, with a band of the room around it and t
 
 **The event horizon** is a water surface seen from the front. Six waves travel across it in different directions and at different sizes; slow rings from the centre, the heave after the burst and up to four touch ripples are added on top. Only the slope of the surface matters: it shades the water a little lighter or darker, and where it is tilted just right to mirror the light into your eye there is a white glint. That is what makes it read as water rather than noise. The wave phases are computed once per row and per pixel from a sine table, so it is cheap. A 256-entry palette turns the result into deep blue, light blue and white.
 
-**The burst** uses 1280 independently moving particles, drawn at native resolution. An initial outward impulse gives way to a changing curl field: three travelling sine potentials at different spatial scales make local eddies, with a small depth offset between layers. There is no common orbit or global spiral. A spring draws the particles back as the calm water appears underneath. Brightness varies continuously, and short, subpixel trails show each particle's velocity.
+**The burst** uses 1280 independently moving particles, drawn at native resolution, in three acts. *Eruption*: the particles leave a small core in staggered jets (a few uneven lobes make them ragged) while a disc of light races out with them; the deeper ones are projected larger, so the burst bulges towards you and spills over the stone. *Turbulence*: drag slows them and a changing curl field takes over: three travelling sine potentials at different spatial scales make local eddies, with a small depth offset between layers. There is no common orbit or global spiral. *Suction*: a spring pulls them back into the centre, where they fade, and the calm water appears from the centre outwards. Brightness and trail length follow each particle's speed, so the jets are white-hot streaks and the eddies are fine blue motes.
 
 Particles are grouped by screen row after each simulation step. Composing a display strip only visits nearby row buckets and adds their light into one temporary scanline. There is no full-screen particle buffer, half-resolution height map or per-particle allocation. At the default count the particle array uses **35 KiB**; reduce `BurstParticles` if measured device frame time is too high.
 
-<p align="center"><img src="docs/images/opening.gif" width="360" alt="Close-up of tiny turbulent particles expanding, forming local eddies and being absorbed into the event horizon"></p>
+<p align="center"><img src="docs/images/opening.gif" width="360" alt="Close-up of the opening: a bright core erupts in white jets that bulge over the ring, break into eddies and are pulled back into the centre as the water appears"></p>
 
 | Dialing | Burst | Pulled back | Touch ripple | Shutting down |
 |---|---|---|---|---|

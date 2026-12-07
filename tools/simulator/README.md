@@ -15,7 +15,7 @@ It builds the project, runs the script below and writes to `docs/images/`:
 | File | Content |
 |---|---|
 | `demo.gif` | The whole script on a round knob mock-up, 20 FPS, 55 % size |
-| `opening.gif` | Opening close-up at 2x native resolution, with fine turbulent particles |
+| `opening.gif` | Opening close-up at 2x native resolution, with the particle burst |
 | `dialing.png` | One chevron locked, the ring spinning (motion blur) |
 | `kawoosh.png`, `kawoosh2.png` | The burst at its peak and being pulled back |
 | `open.png`, `ripple.png` | Open gate, and right after a touch |

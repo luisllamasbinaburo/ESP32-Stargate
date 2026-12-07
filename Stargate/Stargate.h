@@ -137,6 +137,7 @@ private:
     void spawnBurst();
     void updateBurst(float dt);
     void particleRow(int y, uint16_t* light) const;
+    float burstGlow(float rn) const;
 };
 
 }  // namespace gate
