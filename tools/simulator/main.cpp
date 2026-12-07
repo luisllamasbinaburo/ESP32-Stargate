@@ -82,12 +82,12 @@ int main(int argc, char** argv) {
         std::vector<uint16_t> screen(size_t(ScreenW) * ScreenH);
 
         // Script, in milliseconds:
-        //   turn the knob (the symbol ring follows) -> press: dial 7 chevrons ->
+        //   turn the knob (the symbol ring follows) -> press: dial 3 chevrons ->
         //   burst -> touches ripple the water -> long press: Atlantis -> touch
         //   -> press: shut down.
-        const int dialAt = 1500, styleAt = 15600, closeAt = 17800, endAt = 19200;
+        const int dialAt = 1500, styleAt = 9400, closeAt = 11600, endAt = 13000;
         struct Touch { int t; float x, y; };
-        const Touch touches[] = {{14000, 150, 100}, {14700, 92, 150}, {16600, 125, 120}};
+        const Touch touches[] = {{7700, 150, 100}, {8400, 92, 150}, {10300, 125, 115}};
 
         std::vector<uint16_t> classicOpen, atlantisOpen;
         int frame = 0;
@@ -106,18 +106,18 @@ int main(int argc, char** argv) {
             std::snprintf(name, sizeof(name), "frame-%03d.ppm", frame++);
             round(screen, Zoom, true).save(out / name);
 
-            if (!savedDial && gate.state() == gate::GateState::Dialing && gate.lockedChevrons() == 3 && gate.phase() > 0.30f) {
+            if (!savedDial && gate.state() == gate::GateState::Dialing && gate.lockedChevrons() == 1 && gate.phase() > 0.25f) {
                 round(screen, 2, false).save(out / "dialing.ppm"); savedDial = true;
             }
-            if (!savedBurst && gate.state() == gate::GateState::Kawoosh && gate.phase() > 0.45f) {
+            if (!savedBurst && gate.state() == gate::GateState::Kawoosh && gate.phase() > 0.62f) {
                 round(screen, 2, false).save(out / "kawoosh.ppm"); savedBurst = true;
             }
-            if (!savedBurst2 && gate.state() == gate::GateState::Kawoosh && gate.phase() > 1.05f) {
+            if (!savedBurst2 && gate.state() == gate::GateState::Kawoosh && gate.phase() > 0.98f) {
                 round(screen, 2, false).save(out / "kawoosh2.ppm"); savedBurst2 = true;
             }
-            if (t == 13900) { round(screen, 2, false).save(out / "open.ppm"); round(screen, 2, true).save(out / "device.ppm"); classicOpen = screen; }
-            if (t == 14400) round(screen, 2, false).save(out / "ripple.ppm");
-            if (t == 16500) atlantisOpen = screen;
+            if (t == 7600) { round(screen, 2, false).save(out / "open.ppm"); round(screen, 2, true).save(out / "device.ppm"); classicOpen = screen; }
+            if (t == 8000) round(screen, 2, false).save(out / "ripple.ppm");
+            if (t == 10200) atlantisOpen = screen;
             if (!savedClosing && gate.state() == gate::GateState::Closing && gate.phase() > 0.3f) {
                 round(screen, 2, false).save(out / "closing.ppm"); savedClosing = true;
             }

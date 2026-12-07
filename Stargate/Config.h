@@ -16,13 +16,13 @@ constexpr bool     PrintFps       = true;  // report frame time on the serial mo
 
 // ---- Scene geometry -------------------------------------------------------
 // Outer radius of the ring as a fraction of half the shorter screen side.
-// 0.91 leaves room for the chevron tips inside a round 240x240 display.
-constexpr float GateRadius = 0.91f;
+// 0.84 fills a round 240x240 display and leaves a band of the room around it.
+constexpr float GateRadius = 0.84f;
 
 // ---- Dialing -------------------------------------------------------------
-constexpr uint8_t  Chevrons    = 7;     // chevrons to lock (7 = a normal address, up to 9)
-constexpr uint32_t SpinMs      = 800;   // symbol ring spin per chevron
-constexpr uint32_t LockMs      = 520;   // top chevron engaging + symbol locking
+constexpr uint8_t  Chevrons    = 3;     // symbols dialed one by one (1-9); the rest light up at once
+constexpr uint32_t SpinMs      = 650;   // symbol ring spin per chevron
+constexpr uint32_t LockMs      = 380;   // top chevron engaging + symbol locking
 constexpr uint32_t AutoCloseMs = 0;     // 0 = stay open; otherwise shut down after this long
 
 // ---- M5Stack Dial rotary encoder --------------------------------------------

@@ -54,12 +54,15 @@ int main() {
     uint8_t events = 0;
     for (int t = 0; t < dialMs - 40; t += 40) { g.update(40); events |= g.takeEvents(); }
     require(events & gate::EvSpinStart && events & gate::EvEngage && events & gate::EvLock, "dialing events");
-    run(g, 200);
-    require(g.lockedChevrons() == config::Chevrons, "all chevrons locked");
-    require(g.state() == GateState::Kawoosh && (g.takeEvents() & gate::EvKawoosh), "burst after the last chevron");
+    run(g, 80);
+    require(g.lockedChevrons() >= config::Chevrons && g.state() == GateState::Kawoosh, "dialed chevrons locked");
+    events = 0;
+    for (int t = 0; t < 600; t += 40) { g.update(40); events |= g.takeEvents(); }
+    require(g.lockedChevrons() == 9 && (events & gate::EvKawoosh), "all chevrons lit, then the burst");
+    require(g.composeRows(0, H, pixels), "compose the burst");
 
     // Open: the centre is lit blue water.
-    run(g, 2500);
+    run(g, 2000);
     require(g.state() == GateState::Open, "open after the burst");
     g.composeRows(0, H, pixels);
     require(frame.front() == 0xBEEF && frame.back() == 0xBEEF, "no buffer overrun");

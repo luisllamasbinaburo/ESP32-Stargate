@@ -1,43 +1,44 @@
 # ESP32-Stargate
 
-A star gate that dials, bursts open and ripples, made for the round screen of the M5Stack Dial. Press the dial, watch seven chevrons lock, and touch the water.
+A star gate that dials, bursts open and ripples, made for the round screen of the M5Stack Dial. Press the dial, watch the chevrons lock, and touch the water.
 
-<p align="center"><img src="docs/images/demo.gif" width="360" alt="A round display: a stone ring turns its symbols, seven chevrons light up, a burst of water fills the screen and falls back, touches ripple the event horizon, the style changes to teal and the gate shuts down"></p>
+<p align="center"><img src="docs/images/demo.gif" width="360" alt="A round display: a stone ring with a ramp in front turns its symbols, the chevrons light up, a cloud of water bursts out and falls back, touches ripple the event horizon, the style changes to teal and the gate shuts down"></p>
 
 ![ESP32-S3](https://img.shields.io/badge/platform-ESP32--S3-blue)
 ![M5Stack Dial](https://img.shields.io/badge/device-M5Stack%20Dial-orange)
 ![Arduino](https://img.shields.io/badge/framework-Arduino-00979D)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
 
-The ring fills the round screen, so the edge of the display becomes the edge of the gate. Dialing spins the ring of symbols back and forth; each time it stops, the top chevron moves down onto the symbol and another chevron lights up. After the seventh, the water bursts out towards you, fills the screen and is sucked back into a shimmering surface that lights the stone blue. Touch it and it ripples where your finger lands. Turn the knob and the symbol ring follows. Everything is computed on the ESP32 each frame: no video, no image arrays.
+The ring fills most of the round screen, with a band of the room around it and the ramp in front. Dialing spins the ring of symbols back and forth three times; each time it stops, the top chevron moves down onto the symbol and locks. Then the other chevrons light up, the water bursts out towards you like an explosion, is pulled back into the gate and settles into a calm, glinting surface that lights the stone and the ramp blue. Touch it and it ripples where your finger lands. Turn the knob and the symbol ring follows. Everything is computed on the ESP32 each frame: no video, no image arrays.
 
 ## Features
 
-- **Full dialing sequence**: the ring alternates direction (motion-blurred while it spins), the top chevron moves down and engages, the symbol under it lights up, the next chevron comes on.
-- **The burst**: a white flash, then the water erupts past the ring and fills the screen, throws spray, swirls and is pulled back in.
-- **Water-like event horizon**: moving caustics, concentric ripples with relief, a brighter centre.
-- **Touch to ripple**: a wave spreads from the point you touch.
+- **Short dialing sequence**: the ring alternates direction (motion-blurred while it spins), the top chevron moves down and engages, the symbol under it lights up. After three symbols the remaining chevrons light up at once.
+- **The burst**: a white flash, then a cloud of water (150 particles, each a lit ball) erupts towards you, throws spray and is pulled back into the gate.
+- **Water-like event horizon**: a surface of travelling waves shaded from its slope, with white glints where it mirrors the light and a brighter centre. It heaves after the burst and calms down.
+- **Touch to ripple**: a wave spreads from the point you touch, with a small splash.
+- **The room**: wall, lamps, red clamps, a hazard stripe and the ramp with its railings in front of the gate.
 - **Turn the knob**: spin the symbol ring by hand while the gate is idle, with clicks.
-- **Light**: lit chevrons glow on the stone; the open horizon lights the ring blue.
+- **Light**: lit chevrons glow on the stone; the open horizon lights the ring and the ramp blue.
 - **Two styles**: classic (grey stone, orange chevrons) and Atlantis (dark ring, cyan lights, teal room).
 - Clicks, clunks and a rushing burst on the buzzer (can be turned off).
 - Same renderer runs on a PC simulator, which generates every image in this README.
 
 ## How it works
 
-<p align="center"><img src="docs/images/open.png" width="420" alt="The open gate: blue water with white caustic lines, orange chevrons lit and glowing on the stone"></p>
+<p align="center"><img src="docs/images/open.png" width="420" alt="The open gate: deep blue water with white glints and a bright centre, orange chevrons lit, the ramp lit blue in front"></p>
 
 **Polar maps.** Everything here is round, so each pixel needs its radius and angle. They are computed once for one quadrant of the screen (the other three are mirrored), which saves three quarters of the memory. Each frame then draws the ring, the symbols and the chevrons directly in polar coordinates.
 
-**The static scene is drawn once**, with 2×2 supersampling for smooth edges: the room seen through the gate, the carved stone with its grooves and bevels lit from above, and the back plate with its bolts. Each frame only redraws what moves or lights up.
+**The static scene is drawn once**, with 2×2 supersampling for smooth edges: the room seen through the gate, the carved stone with its grooves and bevels lit from above, the back plate with its bolts and clamps, the wall around it and the ramp in front. Each frame only redraws what moves or lights up. One spare bit in each pixel marks the ramp, so the horizon and the ring are not drawn over it.
 
 **The symbol ring.** Angle minus the ring's rotation picks one of 39 cells, and each cell shows a made-up symbol (a few strokes on a 3×4 grid, generated from a seed). Dialing picks a random symbol and eases the ring until it is under the top chevron, alternating direction each time. While it spins fast, each pixel averages three samples along the motion: motion blur.
 
 **The chevrons** are drawn analytically (a V-shaped housing with a light inside) with one-pixel anti-aliasing. The top one is drawn a little closer to the centre while it engages, so it visibly moves. Lit chevrons add a soft glow to the stone around them, from a small lookup table.
 
-**The event horizon** is a water surface seen from the front. A height field adds slow concentric ripples, the aftershock of the burst and up to four touch ripples. It bends four crossing sine patterns, and where they almost cancel out you get thin bright lines, which look like caustics on water. The slope of the ripples adds relief, and a 256-entry palette turns the result into deep blue, light blue and white.
+**The event horizon** is a water surface seen from the front. Six waves travel across it in different directions and at different sizes; slow rings from the centre, the heave after the burst and up to four touch ripples are added on top. Only the slope of the surface matters: it shades the water a little lighter or darker, and where it is tilted just right to mirror the light into your eye there is a white glint. That is what makes it read as water rather than noise. The wave phases are computed once per row and per pixel from a sine table, so it is cheap. A 256-entry palette turns the result into deep blue, light blue and white.
 
-**The burst** is the same water erupting towards you. A dome (its height gives the shading) magnifies and twists the caustic pattern, radial jets streak outwards, the rim catches the light and the ragged edge blends softly into the scene. Its radius follows a fast ease-out, a short pause and an accelerating pull back, while the twist speeds up. Spray droplets fly out from the edge.
+**The burst** is made of particles, like an explosion of water. 150 lumps start all over the horizon and fly outwards and towards you (growing), then a spring pulls them back into the gate. Each lump is drawn as a ball into a half-resolution height map, where the highest ball wins, plus a coverage map. The slope of the height map is lit from the top left, so the burst looks like a bulging cloud with dark creases between lumps, and a bit of random roughness that changes every frame makes its surface boil. Fine spray droplets fly out and fall.
 
 | Dialing | Burst | Pulled back | Touch ripple | Shutting down |
 |---|---|---|---|---|
@@ -59,7 +60,7 @@ The ring fills the round screen, so the edge of the display becomes the edge of 
 
 The sketch uses [M5Unified](https://github.com/m5stack/M5Unified). The Dial's knob is read directly from its encoder pins (GPIO 40/41), as M5Unified does not cover it.
 
-On the Dial the renderer uses about 185 KB of RAM (the static scene and the quadrant maps), plus 7.5 KB for the two DMA strips. The exact figure and the free heap are printed at boot, and the frame time every 60 frames (115200 baud).
+On the Dial the renderer uses about 200 KB of RAM (the static scene, the quadrant maps and the two half-resolution burst maps), plus 7.5 KB for the two DMA strips. The exact figure and the free heap are printed at boot, and the frame time every 60 frames (115200 baud).
 
 ## Controls
 
@@ -96,9 +97,9 @@ Everything is in [`Stargate/Config.h`](Stargate/Config.h):
 |---|---:|---|
 | `Brightness` | 200 | Backlight, 0–255 |
 | `Rotation` | 0 | Screen rotation (1 for landscape boards) |
-| `GateRadius` | 0.91 | Outer radius of the ring, fraction of half the screen |
-| `Chevrons` | 7 | Chevrons to lock before the gate opens (up to 9) |
-| `SpinMs`, `LockMs` | 800, 520 | Time per chevron: ring spin, then chevron lock |
+| `GateRadius` | 0.84 | Outer radius of the ring, fraction of half the screen |
+| `Chevrons` | 3 | Symbols dialed one by one (1–9); the other chevrons then light up at once |
+| `SpinMs`, `LockMs` | 650, 380 | Time per dialed symbol: ring spin, then chevron lock |
 | `AutoCloseMs` | 0 | Shut down after this long open (0 = never) |
 | `EncoderPinA`, `EncoderPinB` | 40, 41 | Dial encoder pins (-1 to disable) |
 | `StepsPerSymbol` | 4 | Encoder steps per symbol when turning by hand |

@@ -21,8 +21,8 @@ enum Event : uint8_t {
     EvRipple = 32,     // a touch rippled the horizon
 };
 
-// Procedural star gate: ring, dialing sequence, burst and rippling event
-// horizon, centred on the screen (made for a round display). Pure C++: no
+// Procedural star gate: ring, ramp, dialing sequence, water burst and rippling
+// event horizon, centred on the screen (made for a round display). Pure C++: no
 // Arduino or display code, so the sketch and the PC simulator run the same code.
 class Stargate {
 public:
@@ -72,16 +72,25 @@ public:
 
 private:
     struct Ripple { float u, v, age; };
-    struct Drop { float x, y, vx, vy, age, life; };   // spray from the burst, in outer radii
-    static constexpr int MaxDrops = 200;
+    struct Drop { float x, y, vx, vy, age, life; };            // spray, in outer radii
+    struct Puff { float x, y, vx, vy, r, age, life; };         // a lump of the burst's water
+    static constexpr int MaxDrops = 160;
+    static constexpr int MaxPuffs = 150;
 
-    // Static scene (room seen through the gate, stone, back plate) in RGB565.
+    // Static scene (room, ramp, stone, back plate) in RGB565. The lowest blue
+    // bit marks the ramp, which stands in front of the horizon.
     uint16_t* scene_ = nullptr;
     // Polar maps for one quadrant; the other three are mirrored. Angle in
     // 1/65535 of a quarter turn, radius in 1/8192 of the outer radius.
     uint16_t* qAngle_ = nullptr;
     uint16_t* qRadius_ = nullptr;
     int qW_ = 0, qH_ = 0;
+    // The burst at half resolution: water thickness and its lighting.
+    uint8_t* foam_ = nullptr;
+    uint8_t* foamLit_ = nullptr;
+    int fW_ = 0, fH_ = 0;
+    bool foamActive_ = false;
+    bool foamFront_ = true;       // the burst covers the ramp while it flies out
 
     uint16_t width_ = 0, height_ = 0;
     float cx_ = 0, cy_ = 0, outer_ = 0;
@@ -90,6 +99,8 @@ private:
     uint16_t palette_[256]{};
     float sine_[1024]{};
     uint8_t glowLut_[64]{};
+    uint8_t glintLut_[64]{};
+    uint8_t puffLut_[64]{};
     uint16_t glyphs_[39]{};
     uint32_t rng_ = 1;
 
@@ -100,29 +111,29 @@ private:
     float trackRot_ = 0, trackFrom_ = 0, trackTo_ = 0, trackSpeed_ = 0, manualTurn_ = 0;
     float engage_ = 0;            // top chevron engaging, 0..1
     int highlightCell_ = -1;      // symbol under the top chevron while locking
-    float spill_ = 0;             // horizon light on the stone, 0..1.5
+    float spill_ = 0;             // horizon light on the stone and the ramp, 0..1.6
     float horizon_ = 0;           // visible horizon radius, fraction
-    float blob_ = 0;              // burst radius in outer radii, 0 = none
-    float blobAlpha_ = 0;         // burst opacity while it sinks back
-    float swirl_ = 0;             // rotation of the burst texture, turns
     float flash_ = 0;             // white flash of the horizon as the burst starts
-    float surge_ = 0;             // extra ripple after the burst
+    float surge_ = 0;             // the water still heaving after the burst
     Ripple ripples_[4]{};
     uint8_t rippleCount_ = 0;
     Drop drops_[MaxDrops]{};
     uint8_t dropCount_ = 0;
+    Puff puffs_[MaxPuffs]{};
+    uint8_t puffCount_ = 0;
     uint8_t events_ = 0;
 
     float rnd();
     float wave(float turns) const;
     void polar(int x, int y, float& rr, float& a) const;
     void buildScene();
-    void sceneSample(float x, float y, int rgbOut[3]) const;
+    void sceneSample(float x, float y, int rgbOut[3], bool& front) const;
     void startStep();
     void addRipple(float u, float v);
-    void spawnDrops(int count, float radius, float speed);
-    uint16_t horizonPixel(float U, float V, float rn) const;
-    uint16_t burstPixel(float rr, float a, uint16_t under) const;
+    void spawnDrops(int count, float x, float y, float radius, float speed);
+    void spawnBurst();
+    void updateFoam(float dt);
+    uint16_t foamPixel(int x, int y, uint16_t under) const;
 };
 
 }  // namespace gate

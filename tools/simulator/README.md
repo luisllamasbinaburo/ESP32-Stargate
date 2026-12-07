@@ -15,7 +15,7 @@ It builds the project, runs the script below and writes to `docs/images/`:
 | File | Content |
 |---|---|
 | `demo.gif` | The whole script on a round knob mock-up, 20 FPS, 55 % size |
-| `dialing.png` | Three chevrons locked, the ring spinning (motion blur) |
+| `dialing.png` | One chevron locked, the ring spinning (motion blur) |
 | `kawoosh.png`, `kawoosh2.png` | The burst at its peak and being pulled back |
 | `open.png`, `ripple.png` | Open gate, and right after a touch |
 | `closing.png` | The horizon draining towards the centre |
@@ -29,10 +29,10 @@ Intermediate PPM frames stay in the ignored `tools/simulator/frames/` folder.
 Time advances in fixed 50 ms steps and the random generator has a fixed seed, so the output is identical on every run.
 
 1. 0.25–1.25 s: the knob turns the symbol ring one way, then back.
-2. 1.5 s: button, dialing seven chevrons (about 9 s), then the burst.
-3. 14 s and 14.7 s: touches ripple the horizon at two points.
-4. 15.6 s: button held, Atlantis style. 16.6 s: another touch.
-5. 17.8 s: button, shutdown.
+2. 1.5 s: button, dialing three symbols (about 3 s); the other chevrons light up and the water bursts out.
+3. 7.7 s and 8.4 s: touches ripple the horizon at two points.
+4. 9.4 s: button held, Atlantis style. 10.3 s: another touch.
+5. 11.6 s: button, shutdown.
 
 ## Standalone build
 

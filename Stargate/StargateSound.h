@@ -27,6 +27,7 @@ public:
         if (events & EvEngage) M5.Speaker.tone(130, 90, 0, true);    // heavy clunk
         if (events & EvLock) M5.Speaker.tone(330, 110, 0, true);     // chevron locks
         if (events & EvRipple) M5.Speaker.tone(620, 45, 1, true);
+        if (events & EvKawoosh) rush_ = 0.7f;
 
         switch (gate.state()) {
             case GateState::Idle:      // turned by hand with the knob
@@ -36,10 +37,11 @@ public:
                 if (ticks_ >= 1) { ticks_ -= floorf(ticks_); M5.Speaker.tone(900, 4, 1, true); }
                 break;
             case GateState::Kawoosh:
-                // Rushing noise: random tones sliding down as the burst falls back.
-                if (gate.phase() < 1.2f) {
-                    const float base = 1500 - 1100 * gate.phase() / 1.2f;
+                // Rushing water: random tones sliding down as the burst falls back.
+                if (rush_ > 0) {
+                    const float base = 400 + 1100 * rush_ / 0.7f;
                     M5.Speaker.tone(base * 0.6f + random(int(base)), 25, 0, true);
+                    rush_ -= dt;
                 }
                 break;
             case GateState::Closing:
@@ -54,6 +56,7 @@ public:
 private:
     bool enabled_ = false;
     float ticks_ = 0;
+    float rush_ = 0;     // seconds of burst noise left
 };
 
 }  // namespace gate
