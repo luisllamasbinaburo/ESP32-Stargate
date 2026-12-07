@@ -71,6 +71,28 @@ Image round(const std::vector<uint16_t>& screen, int zoom, bool knob) {
     return img;
 }
 
+// Raw rectangular display output: no circular mask or device mock-up.
+Image rectangle(const std::vector<uint16_t>& screen, int w, int h, int zoom) {
+    Image img(w * zoom, h * zoom);
+    for (int y = 0; y < img.h; ++y) for (int x = 0; x < img.w; ++x) {
+        const uint16_t p = screen[size_t(y / zoom) * w + x / zoom];
+        img.set(x, y, ch(p, 0), ch(p, 1), ch(p, 2));
+    }
+    return img;
+}
+
+void saveLayout(const fs::path& out, const char* name, int w, int h, int zoom) {
+    gate::Stargate layout;
+    if (!layout.begin(uint16_t(w), uint16_t(h))) throw std::runtime_error("Layout allocation failed");
+    layout.dial();
+    for (int t = 0; t < 10000 && layout.state() != gate::GateState::Open; t += FrameMs) layout.update(FrameMs);
+    if (layout.state() != gate::GateState::Open) throw std::runtime_error("Layout did not open");
+    for (int t = 0; t < 500; t += FrameMs) layout.update(FrameMs);
+    std::vector<uint16_t> pixels(size_t(w) * h);
+    if (!layout.composeRows(0, h, pixels.data())) throw std::runtime_error("Layout composition failed");
+    rectangle(pixels, w, h, zoom).save(out / name);
+}
+
 int main(int argc, char** argv) {
     try {
         const fs::path out = argc > 1 ? argv[1] : "frames";
@@ -140,6 +162,9 @@ int main(int argc, char** argv) {
             styles.set(x + a.w + 16, y, q[0], q[1], q[2]);
         }
         styles.save(out / "styles.ppm");
+        saveLayout(out, "portrait.ppm", 135, 240, 2);
+        saveLayout(out, "landscape.ppm", 240, 135, 2);
+        saveLayout(out, "core2.ppm", 160, 120, 4); // actual Core2 render path, shown at 2x display size
 
         std::cout << frame << " frames written to " << out.string() << "\n";
         return 0;

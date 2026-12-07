@@ -20,6 +20,7 @@ It builds the project, runs the script below and writes to `docs/images/`:
 | `kawoosh.png`, `kawoosh2.png` | The burst at its peak and being pulled back |
 | `open.png`, `ripple.png` | Open gate, and right after a touch |
 | `closing.png` | The horizon draining towards the centre |
+| `layouts.png` | Full rectangular render: StickC Plus portrait/landscape and Core2 at half resolution, upscaled |
 | `styles.png` | Classic and Atlantis |
 | `device.png` | Still of the mock-up |
 
@@ -45,4 +46,4 @@ cmake --build tools/simulator/build --config Release
 
 On Linux/macOS the executable is `tools/simulator/build/stargate_sim`; encode the frames with the same `magick` commands as in `make_images.ps1`.
 
-The opening uses the configured particle count (768 by default) and duration. The screenshots are taken 400 ms and 1200 ms after the burst event, rather than at hard-coded dialing times. Desktop rendering does not measure ESP32 performance.
+The opening uses the configured particle count (1280 by default) and duration. The screenshots are taken 400 ms and 1200 ms after the burst event, rather than at hard-coded dialing times. Desktop rendering does not measure ESP32 performance.

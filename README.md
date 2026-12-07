@@ -14,7 +14,7 @@ The ring fills most of the round screen, with a band of the room around it and t
 ## Features
 
 - **Short dialing sequence**: the ring alternates direction (motion-blurred while it spins), the top chevron moves down and engages, the symbol under it lights up. After three symbols the remaining chevrons light up at once.
-- **Turbulent opening**: 768 tiny blue-white particles rush out, break into local eddies and are absorbed into the water. Subpixel motion and short additive trails keep them fine and fluid.
+- **Turbulent opening**: 1280 tiny blue-white particles rush out, break into local eddies and are absorbed into the water. Subpixel motion and short additive trails keep them fine and fluid.
 - **Water-like event horizon**: a surface of travelling waves shaded from its slope, with white glints where it mirrors the light and a brighter centre. It heaves after the burst and calms down.
 - **Touch to ripple**: a wave spreads from the point you touch, with a small splash.
 - **The room**: wall, lamps, red clamps, a hazard stripe and the ramp with its railings in front of the gate.
@@ -38,9 +38,9 @@ The ring fills most of the round screen, with a band of the room around it and t
 
 **The event horizon** is a water surface seen from the front. Six waves travel across it in different directions and at different sizes; slow rings from the centre, the heave after the burst and up to four touch ripples are added on top. Only the slope of the surface matters: it shades the water a little lighter or darker, and where it is tilted just right to mirror the light into your eye there is a white glint. That is what makes it read as water rather than noise. The wave phases are computed once per row and per pixel from a sine table, so it is cheap. A 256-entry palette turns the result into deep blue, light blue and white.
 
-**The burst** uses 768 independently moving particles, drawn at native resolution. An initial outward impulse gives way to a changing curl field: three travelling sine potentials at different spatial scales make local eddies, with a small depth offset between layers. There is no common orbit or global spiral. A spring draws the particles back as the calm water appears underneath. Brightness varies continuously, and short, subpixel trails show each particle's velocity.
+**The burst** uses 1280 independently moving particles, drawn at native resolution. An initial outward impulse gives way to a changing curl field: three travelling sine potentials at different spatial scales make local eddies, with a small depth offset between layers. There is no common orbit or global spiral. A spring draws the particles back as the calm water appears underneath. Brightness varies continuously, and short, subpixel trails show each particle's velocity.
 
-Particles are grouped by screen row after each simulation step. Composing a display strip only visits nearby row buckets and adds their light into one temporary scanline. There is no full-screen particle buffer, half-resolution height map or per-particle allocation. At the default count the particle array uses **21 KiB**; reduce `BurstParticles` if measured device frame time is too high.
+Particles are grouped by screen row after each simulation step. Composing a display strip only visits nearby row buckets and adds their light into one temporary scanline. There is no full-screen particle buffer, half-resolution height map or per-particle allocation. At the default count the particle array uses **35 KiB**; reduce `BurstParticles` if measured device frame time is too high.
 
 <p align="center"><img src="docs/images/opening.gif" width="360" alt="Close-up of tiny turbulent particles expanding, forming local eddies and being absorbed into the event horizon"></p>
 
@@ -59,12 +59,16 @@ Particles are grouped by screen row after each simulation step. Composing a disp
 | Device | Status |
 |---|---|
 | M5Stack Dial | 🟡 compiles with ESP32 4.0.0 and M5Unified/M5GFX 0.3.1; not tested on hardware |
-| M5StickC Plus | 🟡 supported in code (gate fills the screen height), not compiled or tested |
+| M5StickC Plus | 🟡 supported in code (gate fits the shorter screen side), not compiled or tested |
 | M5Stack Core2 | 🟡 supported in code (renders at 160×120, upscaled ×2), not compiled or tested |
+
+The circular crop and knob in the main demo belong to the simulator presentation. The renderer fills the whole rectangular framebuffer, keeping the gate circular and fitting its diameter to the shorter screen side. Portrait screens show more of the wall and ramp; landscape screens show more of the room on either side. Use `Rotation = 1` for landscape on the StickC Plus.
+
+![Rectangular layouts: StickC Plus portrait and landscape, and Core2](docs/images/layouts.png)
 
 The sketch uses [M5Unified](https://github.com/m5stack/M5Unified). The Dial's knob is read directly from its encoder pins (GPIO 40/41), as M5Unified does not cover it.
 
-At 240x240 the renderer uses about 200 KiB of RAM (the static scene, quadrant maps, particle array and fixed state), plus 7.5 KiB for the two DMA strips. The exact figure and the free heap are printed at boot, and the frame time every 60 frames (115200 baud). Particle performance has not been measured on the device.
+At 240x240 the renderer uses about 214 KiB of RAM (the static scene, quadrant maps, particle array and fixed state), plus 7.5 KiB for the two DMA strips. The exact figure and the free heap are printed at boot, and the frame time every 60 frames (115200 baud). Particle performance has not been measured on the device.
 
 ## Controls
 
@@ -104,7 +108,7 @@ Everything is in [`Stargate/Config.h`](Stargate/Config.h):
 | `GateRadius` | 0.84 | Outer radius of the ring, fraction of half the screen |
 | `Chevrons` | 3 | Symbols dialed one by one (1–9); the other chevrons then light up at once |
 | `SpinMs`, `LockMs` | 650, 380 | Time per dialed symbol: ring spin, then chevron lock |
-| `BurstParticles`, `BurstMs` | 768, 1650 | Particle count and opening duration; tune the count using measured device frame time |
+| `BurstParticles`, `BurstMs` | 1280, 1650 | Particle count and opening duration; tune the count using measured device frame time |
 | `AutoCloseMs` | 0 | Shut down after this long open (0 = never) |
 | `EncoderPinA`, `EncoderPinB` | 40, 41 | Dial encoder pins (-1 to disable) |
 | `StepsPerSymbol` | 4 | Encoder steps per symbol when turning by hand |
